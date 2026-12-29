@@ -32,6 +32,23 @@ A DCI search sends `receiver_id` from `global.dciReceiverId` (default `REGISTRY`
 and accepts the response only when `sender_id` matches. Partner Management must
 hold that registry public key as `PARTNER_<receiver id>`.
 
+### Registry menus in Odoo
+
+The registry menus read `g2p_register_*` tables from the PBMS database, which
+does not have them. For `db` registers, upgrade `g2p_registry_addon`, then link
+the registry database once, as a PostgreSQL superuser:
+
+```bash
+read -rs REGISTRY_PASSWORD && export REGISTRY_PASSWORD
+psql -d <pbms_db> -v pbms_user=<odoo_db_user> -v registry_host=<host> \
+     -v registry_db=<db> -v registry_user=<read_only_user> \
+     -f odoo/g2p_registry_addon/sql/link_registry_db.sql
+```
+
+Use a registry user that can only `SELECT`. The link is read-only. New registry
+records appear within 5 minutes (scheduled action "PBMS: load new registry
+records"). The script header lists the optional settings and how to undo it.
+
 ### Adding a register
 
 1. Add the value to `G2PRegistryType` in both
@@ -45,7 +62,8 @@ hold that registry public key as `PARTNER_<receiver id>`.
 3. Add `global.registers.<register>` and its two `REGISTRY_ADAPTERS_*` lines in
    `helm/openg2p-pbms/values.yaml`.
 4. Copy a register block in `helm/openg2p-pbms/questions.own.yaml`.
-5. Add the Odoo model in `odoo/g2p_registry_addon`.
+5. Add the Odoo model in `odoo/g2p_registry_addon`, and its table to
+   `sql/link_registry_db.sql` there.
 
 `test/test_register_config.py` fails CI if steps 1 to 4 disagree.
 

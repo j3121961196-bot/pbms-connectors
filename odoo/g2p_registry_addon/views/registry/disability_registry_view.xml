@@ -10,7 +10,7 @@
         <field name="name">g2p.register.persons_with_disability.form</field>
         <field name="model">g2p.register.persons_with_disability</field>
         <field name="arch" type="xml">
-            <form string="G2P Disability Registry" create="0">
+            <form string="G2P Disability Registry" create="0" edit="0" delete="0">
                 <sheet>
                     <group string="Identity">
                         <field name="internal_record_id"/>
@@ -78,7 +78,7 @@
         <field name="name">g2p.register.persons_with_disability.tree</field>
         <field name="model">g2p.register.persons_with_disability</field>
         <field name="arch" type="xml">
-            <tree string="G2P Disability Registry" create="0">
+            <tree string="G2P Disability Registry" create="0" edit="0" delete="0">
                 <field name="internal_record_id"/>
                 <field name="functional_record_id"/>
                 <field name="first_name"/>
