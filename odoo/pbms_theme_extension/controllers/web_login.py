@@ -6,7 +6,7 @@ from odoo.tools.translate import _
 class WebLoginHome(Home):
     @http.route()
     def web_login(self, redirect=None, **kw):
-        response = super().web_login()
+        response = super().web_login(redirect=redirect, **kw)
         if "error" in response.qcontext:
             error_message = response.qcontext["error"]
             if error_message == _("Wrong login/password"):

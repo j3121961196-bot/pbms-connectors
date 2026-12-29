@@ -1,6 +1,7 @@
 """Decode a register's connection string into the settings its connector needs.
 
-db:  postgresql://user:pass@host:5432/dbname
+db:  postgresql://user:pass@host:5432/dbname?sslmode=require
+     The query is optional.
 dci: http(s)://host[:port]/search/path?reg_type=..&reg_record_type=..&timeout=30&ssl_verify=true
      The URL without the query is the endpoint searched, e.g.
      http://farmer-registry-partner-api/dci/registry/sync/search.
@@ -12,6 +13,8 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qs, quote, unquote, urlsplit, urlunsplit
 
 CONNECTORS = ("db", "dci")
+DB_PARAMS = ("sslmode",)
+SSL_MODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
 DCI_PARAMS = ("reg_type", "reg_record_type", "timeout", "ssl_verify")
 
 
@@ -30,6 +33,7 @@ class RegistryConnection:
     db_hostname: str = ""
     db_port: int = 5432
     db_dbname: str = ""
+    db_sslmode: str = ""
 
     search_url: str = ""
     partner_api_timeout: int = 30
@@ -80,6 +84,13 @@ class RegistryConnection:
             raise RegistryConnectionError(
                 f"Register '{register}': db connection string has no database name."
             )
+        params = _params(register, "db", parts.query, DB_PARAMS)
+        sslmode = params.get("sslmode", "")
+        if sslmode and sslmode not in SSL_MODES:
+            raise RegistryConnectionError(
+                f"Register '{register}': sslmode must be one of {list(SSL_MODES)}, "
+                f"got '{sslmode}'."
+            )
         return cls(
             register=register,
             connector="db",
@@ -89,6 +100,7 @@ class RegistryConnection:
             db_hostname=parts.hostname,
             db_port=port or 5432,
             db_dbname=dbname,
+            db_sslmode=sslmode,
         )
 
     @classmethod
@@ -97,13 +109,7 @@ class RegistryConnection:
             raise RegistryConnectionError(
                 f"Register '{register}': dci connection string must be http or https."
             )
-        params = {key: values[-1] for key, values in parse_qs(parts.query).items()}
-        unknown = sorted(set(params) - set(DCI_PARAMS))
-        if unknown:
-            raise RegistryConnectionError(
-                f"Register '{register}': unknown dci parameter(s) {unknown}; "
-                f"expected {list(DCI_PARAMS)}."
-            )
+        params = _params(register, "dci", parts.query, DCI_PARAMS)
         path = parts.path.rstrip("/")
         if not path:
             raise RegistryConnectionError(
@@ -124,20 +130,36 @@ class RegistryConnection:
         driver = self.db_driver
         if driver.endswith("+asyncpg"):
             driver = driver.replace("+asyncpg", "")
-        return self._url(driver)
+        return self._url(driver, "sslmode")
 
     def async_url(self) -> str:
         driver = self.db_driver
         if not driver.endswith("+asyncpg"):
             driver = f"{driver.split('+', 1)[0]}+asyncpg"
-        return self._url(driver)
+        # asyncpg takes the libpq sslmode values under the name "ssl".
+        return self._url(driver, "ssl")
 
-    def _url(self, driver: str) -> str:
+    def _url(self, driver: str, ssl_param: str) -> str:
+        host = self.db_hostname
+        if ":" in host:
+            host = f"[{host}]"
+        query = f"?{ssl_param}={self.db_sslmode}" if self.db_sslmode else ""
         return (
             f"{driver}://{quote(self.db_username, safe='')}:"
             f"{quote(self.db_password, safe='')}"
-            f"@{self.db_hostname}:{self.db_port}/{self.db_dbname}"
+            f"@{host}:{self.db_port}/{self.db_dbname}{query}"
         )
+
+
+def _params(register: str, connector: str, query: str, allowed: tuple) -> dict:
+    params = {key: values[-1] for key, values in parse_qs(query).items()}
+    unknown = sorted(set(params) - set(allowed))
+    if unknown:
+        raise RegistryConnectionError(
+            f"Register '{register}': unknown {connector} parameter(s) {unknown}; "
+            f"expected {list(allowed)}."
+        )
+    return params
 
 
 def _positive_int(register: str, value: str) -> int:

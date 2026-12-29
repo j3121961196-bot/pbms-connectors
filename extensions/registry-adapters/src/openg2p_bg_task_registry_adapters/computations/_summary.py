@@ -1,6 +1,7 @@
 from typing import Any
 
 import numpy as np
+from openg2p_bg_task_models.errors import BGTaskErrorCodes, BGTaskException
 from openg2p_bg_task_models.models import BeneficiaryListDetails
 from openg2p_bg_task_models.schemas import RegistrantDetails
 from openg2p_pbms_models.models import Gender
@@ -28,6 +29,15 @@ from ..schema import (
     BeneficiaryListSummaryHouseholdPayload,
 )
 from ._dci_records import age_from_birth_date
+
+
+def _found(row, beneficiary_list_id: str):
+    if row is None:
+        raise BGTaskException(
+            code=BGTaskErrorCodes.INVALID_REQUEST,
+            message=f"No summary for beneficiary list '{beneficiary_list_id}'.",
+        )
+    return row
 
 
 def entitlement_stats(entitlements: dict[Any, list[float]]) -> dict[str, dict]:
@@ -145,7 +155,9 @@ class FarmerSummaries:
                 == beneficiary_list_id
             )
         )
-        return self._farmer_payload(result.scalars().first())
+        return self._farmer_payload(
+            _found(result.scalars().first(), beneficiary_list_id)
+        )
 
     def get_summary_sync(
         self, beneficiary_list_id: str, bg_task_session: Session
@@ -155,7 +167,7 @@ class FarmerSummaries:
             .filter_by(beneficiary_list_id=beneficiary_list_id)
             .first()
         )
-        return self._farmer_payload(row)
+        return self._farmer_payload(_found(row, beneficiary_list_id))
 
     def compute_eligibility_statistics(
         self,
@@ -174,8 +186,11 @@ class FarmerSummaries:
         ages = []
         for registrant_ids in _ids_from_details(beneficiary_list_details):
             for farmer in self.fetch_by_ids(registrant_ids):
-                if getattr(farmer, "estimated_age", None) is not None:
-                    ages.append(farmer.estimated_age)
+                age = getattr(farmer, "estimated_age", None)
+                if age is None:
+                    age = age_from_birth_date(getattr(farmer, "birth_date", None))
+                if age is not None:
+                    ages.append(age)
         apply_quartiles(summary, "estimated_age", ages)
         bg_task_session.add(summary)
 
@@ -241,7 +256,9 @@ class HouseholdSummaries:
                 == beneficiary_list_id
             )
         )
-        return self._household_payload(result.scalars().first())
+        return self._household_payload(
+            _found(result.scalars().first(), beneficiary_list_id)
+        )
 
     def get_summary_sync(
         self, beneficiary_list_id: str, bg_task_session: Session
@@ -251,7 +268,7 @@ class HouseholdSummaries:
             .filter_by(beneficiary_list_id=beneficiary_list_id)
             .first()
         )
-        return self._household_payload(row)
+        return self._household_payload(_found(row, beneficiary_list_id))
 
     def compute_eligibility_statistics(
         self,
@@ -386,7 +403,9 @@ class DisabilitySummaries:
                 == beneficiary_list_id
             )
         )
-        return self._disability_payload(result.scalars().first())
+        return self._disability_payload(
+            _found(result.scalars().first(), beneficiary_list_id)
+        )
 
     def get_summary_sync(
         self, beneficiary_list_id: str, bg_task_session: Session
@@ -396,7 +415,7 @@ class DisabilitySummaries:
             .filter_by(beneficiary_list_id=beneficiary_list_id)
             .first()
         )
-        return self._disability_payload(row)
+        return self._disability_payload(_found(row, beneficiary_list_id))
 
     def compute_eligibility_statistics(
         self,

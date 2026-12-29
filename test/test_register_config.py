@@ -157,6 +157,17 @@ def test_db_default_port():
     assert parse("farmer", "db", "postgresql://u:p@pg/registry").db_port == 5432
 
 
+def test_db_sslmode_reaches_both_drivers():
+    conn = parse("farmer", "db", "postgresql://u:p@pg/registry?sslmode=require")
+    assert conn.sync_url().endswith("/registry?sslmode=require")
+    assert conn.async_url().endswith("/registry?ssl=require")
+
+
+def test_db_ipv6_host_stays_bracketed():
+    conn = parse("farmer", "db", "postgresql://u:p@[::1]:5433/registry")
+    assert conn.sync_url() == "postgresql://u:p@[::1]:5433/registry"
+
+
 def test_dci_url_without_params_uses_register_defaults():
     conn = parse(
         "disability",
@@ -198,6 +209,8 @@ def test_dci_query_params_override():
         ("db", ""),
         ("db", "postgresql://u:p@pg/"),
         ("db", "not a url"),
+        ("db", "postgresql://u:p@pg/registry?sslmode=yes"),
+        ("db", "postgresql://u:p@pg/registry?sslrootcert=/ca.pem"),
         ("dci", "ftp://api/dci/registry/sync/search"),
         ("dci", "http://api"),
         ("dci", "http://api/?timeout=5"),

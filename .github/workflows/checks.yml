@@ -26,3 +26,5 @@ jobs:
         run: python -m pytest test/test_register_config.py -q
       - name: DCI partner signing
         run: python -m pytest test/test_dci_partner_signing.py -q
+      - name: DB domain filters
+        run: python -m pytest test/test_domain_filters.py -q

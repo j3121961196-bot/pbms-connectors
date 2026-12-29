@@ -22,7 +22,7 @@ Each register has a connector and a connection string, set in the chart under
 
 | Connector | Connection string |
 |---|---|
-| `db` | `postgresql://user:pass@host:5432/dbname` (percent-encode the password) |
+| `db` | `postgresql://user:pass@host:5432/dbname?sslmode=require` (percent-encode the password; `sslmode` is the only query param and is optional) |
 | `dci` | The full search URL: `http(s)://host[:port]/dci/registry/sync/search?reg_type=..&reg_record_type=..&timeout=30&ssl_verify=true` (query params optional) |
 
 An empty connection string leaves the register unconfigured; only programs on

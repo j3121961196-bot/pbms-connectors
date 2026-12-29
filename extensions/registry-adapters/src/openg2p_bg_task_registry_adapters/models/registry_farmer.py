@@ -1,5 +1,5 @@
 from openg2p_pbms_models.models import G2PRegistry
-from sqlalchemy import JSON, Boolean, Date, Integer, String
+from sqlalchemy import JSON, Boolean, Date, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -13,6 +13,14 @@ class G2PFarmerRegistry(G2PRegistry):
     record_name: Mapped[str] = mapped_column(String, nullable=True)
     record_status: Mapped[str] = mapped_column(String, nullable=True)
     record_status_reason: Mapped[str] = mapped_column(String, nullable=True)
+
+    # Audit columns, filterable only: deferred so row loads do not select them.
+    record_image_storage_id = mapped_column(Text, nullable=True, deferred=True)
+    created_by = mapped_column(String, nullable=True, deferred=True)
+    created_at = mapped_column(DateTime, nullable=True, deferred=True)
+    last_approved_at = mapped_column(DateTime, nullable=True, deferred=True)
+    last_approved_by = mapped_column(String, nullable=True, deferred=True)
+    search_text = mapped_column(Text, nullable=True, deferred=True)
 
     # Person
     foundational_id: Mapped[str] = mapped_column(String, nullable=True)

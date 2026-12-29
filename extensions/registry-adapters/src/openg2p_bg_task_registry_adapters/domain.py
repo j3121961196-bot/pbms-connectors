@@ -6,9 +6,10 @@ A list of leaves with no operator is an implicit AND.
 """
 
 import ast
+from datetime import date, datetime
 from typing import Any, Optional
 
-from sqlalchemy import and_, not_, or_
+from sqlalchemy import Boolean, Date, DateTime, and_, not_, or_
 
 _MONGO = {
     "=": "$eq",
@@ -22,6 +23,8 @@ _MONGO = {
     "in": "$in",
     "not in": "$nin",
 }
+# The DCI expression has no negated "contains".
+_SQL_ONLY = ("not like", "not ilike")
 
 
 class DomainError(ValueError):
@@ -135,7 +138,7 @@ def _leaf(token, model, allowed: Optional[set[str]], sql: bool):
             f"Field '{field_name}' is not part of the DCI spec and cannot be used "
             "with the DCI connector."
         )
-    if operator not in _MONGO:
+    if operator not in _MONGO and not (sql and operator in _SQL_ONLY):
         raise DomainError(f"Unsupported domain operator '{operator}'.")
     if sql:
         column = getattr(model, field_name, None)
@@ -145,7 +148,39 @@ def _leaf(token, model, allowed: Optional[set[str]], sql: bool):
     return {field_name: {_MONGO[operator]: value}}
 
 
+def _temporal(column, value):
+    """Parse ISO strings for date columns; asyncpg does not cast them."""
+    if isinstance(value, (list, tuple)):
+        return [_temporal(column, item) for item in value]
+    if not isinstance(value, str):
+        return value
+    try:
+        if isinstance(column.type, DateTime):
+            return datetime.fromisoformat(value)
+        if isinstance(column.type, Date):
+            return date.fromisoformat(value)
+    except ValueError as exc:
+        raise DomainError(f"Invalid date '{value}' in domain.") from exc
+    return value
+
+
 def _sql_op(column, operator: str, value):
+    # Odoo writes "is not set" / "is set" as = False / != False.
+    if value is False and not isinstance(column.type, Boolean):
+        if operator == "=":
+            return column.is_(None)
+        if operator == "!=":
+            return column.is_not(None)
+    # Odoo "contains" operators match substrings.
+    if operator == "like":
+        return column.like(f"%{value}%")
+    if operator == "ilike":
+        return column.ilike(f"%{value}%")
+    if operator == "not like":
+        return or_(column.is_(None), column.not_like(f"%{value}%"))
+    if operator == "not ilike":
+        return or_(column.is_(None), column.not_ilike(f"%{value}%"))
+    value = _temporal(column, value)
     if operator == "=":
         return column == value
     if operator == "!=":
@@ -158,10 +193,6 @@ def _sql_op(column, operator: str, value):
         return column < value
     if operator == "<=":
         return column <= value
-    if operator == "like":
-        return column.like(value)
-    if operator == "ilike":
-        return column.ilike(value)
     if operator == "in":
         return column.in_(value)
     if operator == "not in":

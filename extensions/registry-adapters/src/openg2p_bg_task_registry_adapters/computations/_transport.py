@@ -7,7 +7,7 @@ use its own database or partner API.
 from typing import Callable, Iterator, Optional
 
 from openg2p_bg_task_models.models import BeneficiaryListDetails
-from sqlalchemy import func, select
+from sqlalchemy import except_, func, intersect, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select as async_select
 
@@ -48,7 +48,7 @@ def iter_priority_db(
         enrolled = select(id_column).where(
             id_column.in_([str(item) for item in enrolled_ids])
         )
-        statement = combined.intersect(enrolled) if combined is not None else enrolled
+        statement = intersect(combined, enrolled) if combined is not None else enrolled
     else:
         statement = _combine_db(model, fallback_rules, allowed=None)
     if statement is None:
@@ -255,12 +255,13 @@ def _combine_db(model, rules, allowed):
             statement = part
             continue
         op = (operator or "UNION").upper()
+        # The module functions also accept an already-compound left side.
         if op == "INTERSECT":
-            statement = statement.intersect(part)
+            statement = intersect(statement, part)
         elif op == "EXCEPT":
-            statement = statement.except_(part)
+            statement = except_(statement, part)
         else:
-            statement = statement.union(part)
+            statement = union(statement, part)
     return statement
 
 
